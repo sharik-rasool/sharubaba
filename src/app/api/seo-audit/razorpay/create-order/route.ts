@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { website, name, email, competitors, targetKeywords, notes, honeypot } = body;
+    const { website, name, email, competitors, targetKeywords, notes, honeypot, currency } = body;
 
     if (honeypot) {
       return NextResponse.json({ success: true, ignored: true }, { status: 200 });
@@ -71,7 +71,12 @@ export async function POST(request: Request) {
       request.headers.get("cf-connecting-ip")?.trim() ||
       "127.0.0.1";
 
-    const preferredCurrency = (process.env.RAZORPAY_CURRENCY || "USD").toUpperCase();
+    const requestedCurrency = typeof currency === "string" ? currency.toUpperCase() : "";
+    const preferredCurrency = (
+      requestedCurrency === "INR" || requestedCurrency === "USD"
+        ? requestedCurrency
+        : process.env.RAZORPAY_CURRENCY || "USD"
+    ).toUpperCase();
     const usdAmountCents = 1500; // $15.00 USD
     const inrAmountPaise = Number(process.env.RAZORPAY_INR_AMOUNT_PAISE || 129900); // ₹1,299.00 INR
 

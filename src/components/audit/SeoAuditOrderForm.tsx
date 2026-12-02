@@ -75,6 +75,7 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
   const [targetKeywords, setTargetKeywords] = useState("");
   const [notes, setNotes] = useState("");
   const [honeypot, setHoneypot] = useState("");
+  const [currency, setCurrency] = useState<"USD" | "INR">("INR");
 
   const [loading, setLoading] = useState(false);
   const [statusLabel, setStatusLabel] = useState("Processing Your Order...");
@@ -108,6 +109,7 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
           targetKeywords,
           notes,
           honeypot,
+          currency,
         }),
       });
 
@@ -328,12 +330,44 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-secondary/60 border border-primary/30 text-right shrink-0">
+        <div className="p-4 rounded-2xl bg-secondary/60 border border-primary/30 text-right shrink-0 space-y-2">
           <div className="text-[11px] text-muted-foreground uppercase font-bold tracking-wider">
             One-Time Flat Price
           </div>
           <div className="text-3xl font-black text-primary tracking-tight">
-            $15 <span className="text-xs font-semibold text-muted-foreground">USD</span>
+            {currency === "INR" ? (
+              <>
+                ₹1,299 <span className="text-xs font-semibold text-muted-foreground">INR</span>
+              </>
+            ) : (
+              <>
+                $15 <span className="text-xs font-semibold text-muted-foreground">USD</span>
+              </>
+            )}
+          </div>
+          <div className="inline-flex rounded-lg bg-background/80 p-0.5 border border-border/80 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setCurrency("INR")}
+              className={`px-2.5 py-1 rounded-md transition-colors ${
+                currency === "INR"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              INR (UPI / Card)
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrency("USD")}
+              className={`px-2.5 py-1 rounded-md transition-colors ${
+                currency === "USD"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              USD (Intl Card)
+            </button>
           </div>
         </div>
       </div>
@@ -481,7 +515,7 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
           ) : (
             <>
               <Lock className="w-4 h-4" />
-              Pay $15 &amp; Order Audit
+              {currency === "INR" ? "Pay ₹1,299 & Order Audit" : "Pay $15 & Order Audit"}
               <ArrowRight className="w-4 h-4" />
             </>
           )}
