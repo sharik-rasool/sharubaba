@@ -4,6 +4,8 @@ import { toolsData } from "@/lib/tools-data";
 
 const BASE_URL = "https://www.sharikrasool.com";
 
+export const revalidate = 7200;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const posts = await getPublishedBlogs();
 

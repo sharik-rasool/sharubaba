@@ -155,6 +155,11 @@ async function db() {
     if (!conn) throw new Error("No database connection");
 }
 
+export type BlogSummary = Pick<
+    BlogDoc,
+    "_id" | "title" | "slug" | "excerpt" | "coverImage" | "tags" | "readingTime"
+>;
+
 const getPublishedBlogsFromDB = async (): Promise<BlogDoc[]> => {
     await db();
     const now = new Date();
@@ -179,13 +184,59 @@ const getPublishedBlogsFromDB = async (): Promise<BlogDoc[]> => {
 const cachedGetPublishedBlogs = safeCache(
     getPublishedBlogsFromDB,
     ["published-blogs"],
-    { revalidate: 600, tags: ["published-blogs", "blogs"] }
+    { revalidate: 7200, tags: ["published-blogs", "blogs"] }
 );
 
 export const getPublishedBlogs = cache(
     async (): Promise<BlogDoc[]> => {
         try {
             return await cachedGetPublishedBlogs();
+        } catch {
+            return [];
+        }
+    }
+);
+
+const getPublishedBlogSummariesFromDB = async (): Promise<BlogSummary[]> => {
+    await db();
+    const now = new Date();
+    const blogs = await Blog.find({
+        $or: [
+            {
+                status: "published",
+                $or: [{ scheduledFor: { $lte: now } }, { scheduledFor: { $exists: false } }, { scheduledFor: null }]
+            },
+            {
+                status: "draft",
+                scheduledFor: { $lte: now }
+            }
+        ]
+    })
+        .select("title slug excerpt coverImage tags readingTime")
+        .sort({ createdAt: -1 })
+        .lean<IBlog[]>();
+
+    return blogs.map((b) => ({
+        _id: b._id.toString(),
+        title: b.title || "",
+        slug: b.slug || "",
+        excerpt: b.excerpt || "",
+        coverImage: b.coverImage || "",
+        tags: Array.isArray(b.tags) ? b.tags : [],
+        readingTime: typeof b.readingTime === "number" ? b.readingTime : 0,
+    }));
+};
+
+const cachedGetPublishedBlogSummaries = safeCache(
+    getPublishedBlogSummariesFromDB,
+    ["published-blog-summaries"],
+    { revalidate: 43200, tags: ["published-blogs", "blogs"] }
+);
+
+export const getPublishedBlogSummaries = cache(
+    async (): Promise<BlogSummary[]> => {
+        try {
+            return await cachedGetPublishedBlogSummaries();
         } catch {
             return [];
         }
@@ -250,7 +301,7 @@ export const getBlogBySlug = cache(async (slug: string): Promise<BlogDoc | null>
                 return serialize(blog as unknown as IBlog);
             },
             [`blog-slug-${slug}`],
-            { revalidate: 3600, tags: [`blog-slug-${slug}`, "blogs"] }
+            { revalidate: 43200, tags: [`blog-slug-${slug}`, "blogs"] }
         );
         return await fetchBlog(slug);
     } catch {

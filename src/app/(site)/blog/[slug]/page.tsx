@@ -1,4 +1,4 @@
-import { getBlogBySlug, getPublishedBlogs } from "@/lib/blogs";
+import { getBlogBySlug, getPublishedBlogs, getPublishedBlogSummaries } from "@/lib/blogs";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -13,7 +13,7 @@ import { AuthorBio } from "@/components/blog/AuthorBio";
 import { RelatedArticles } from "@/components/blog/RelatedArticles";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 
-export const revalidate = 3600;
+export const revalidate = 43200;
 export const dynamicParams = true;
 
 interface Props {
@@ -99,7 +99,7 @@ export default async function BlogPostPage({ params }: Props) {
     const { slug } = await params;
     const [post, allPublishedPosts] = await Promise.all([
         getBlogBySlug(slug),
-        getPublishedBlogs(),
+        getPublishedBlogSummaries(),
     ]);
 
     const isLive = post && (post.status === "published" || (post.scheduledFor && new Date(post.scheduledFor) <= new Date()));
@@ -264,6 +264,7 @@ export default async function BlogPostPage({ params }: Props) {
                                     priority
                                     loading="eager"
                                     fetchPriority="high"
+                                    unoptimized={coverSrc.startsWith("/api/og")}
                                     sizes="(max-width: 768px) 100vw, 800px"
                                     className="w-full h-auto max-h-[500px] object-contain bg-muted/10"
                                 />

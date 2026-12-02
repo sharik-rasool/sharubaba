@@ -50,6 +50,12 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        source: '/blog',
+        has: [{ type: 'query', key: 'page', value: '(?<page>[2-9]|[1-9]\\d+)' }],
+        destination: '/blog/page/:page',
+        permanent: true,
+      },
+      {
         source: '/blog/effective-link-building-strategies-2021-boost-your-seo',
         destination: '/blog/effective-link-building-strategies-boost-your-seo',
         permanent: true,

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Clock, BookOpen, Sparkles } from "lucide-react";
-import type { BlogDoc } from "@/lib/blogs";
+import type { BlogSummary } from "@/lib/blogs";
 
 interface RelatedArticlesProps {
     currentSlug: string;
     currentTags?: string[];
     currentTitle?: string;
-    allPosts: BlogDoc[];
+    allPosts: BlogSummary[];
 }
 
 // 31 high-value articles that need strong internal link equity
@@ -133,7 +133,10 @@ export function RelatedArticles({
                     const primaryTag = article.tags && article.tags.length > 0 ? article.tags[0] : "SEO";
                     const titleEncoded = encodeURIComponent(article.title);
                     const categoryEncoded = encodeURIComponent(primaryTag);
-                    const coverSrc = article.coverImage || `/api/og?title=${titleEncoded}&category=${categoryEncoded}`;
+                    let coverSrc = article.coverImage || `/api/og?title=${titleEncoded}&category=${categoryEncoded}`;
+                    if (coverSrc.startsWith("/api/og")) {
+                        coverSrc += "&v=2";
+                    }
 
                     return (
                         <article
@@ -145,6 +148,7 @@ export function RelatedArticles({
                                     src={coverSrc}
                                     alt={article.title}
                                     fill
+                                    unoptimized={coverSrc.startsWith("/api/og")}
                                     className="object-cover transition-transform duration-500 group-hover:scale-105"
                                     sizes="(max-width: 768px) 100vw, 33vw"
                                 />
