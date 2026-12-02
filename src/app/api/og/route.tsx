@@ -1,8 +1,6 @@
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 
-export const runtime = "edge";
-
 let cachedFontData: ArrayBuffer | null = null;
 
 export async function GET(req: NextRequest) {

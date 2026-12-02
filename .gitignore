@@ -22,6 +22,11 @@ dist-ssr
 .next/
 out/
 
+# Cloudflare Workers / OpenNext
+.open-next/
+.wrangler/
+.dev.vars
+
 # TypeScript build info
 tsconfig.tsbuildinfo
 
