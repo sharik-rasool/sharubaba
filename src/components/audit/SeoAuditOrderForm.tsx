@@ -183,34 +183,65 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
         handler: async (response: RazorpaySuccessResponse) => {
           setStatusLabel("Verifying Payment...");
           try {
-            const verifyRes = await fetch("/api/seo-audit/razorpay/verify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                orderId: createJson.orderId,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              }),
+            const verifyPayload = JSON.stringify({
+              orderId: createJson.orderId,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
             });
 
-            const verifyJson = await verifyRes.json();
-            if (!verifyRes.ok || !verifyJson.success) {
+            let verifyRes: Response;
+            try {
+              verifyRes = await fetch("/api/seo-audit/razorpay/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: verifyPayload,
+              });
+            } catch {
+              await new Promise((r) => setTimeout(r, 800));
+              verifyRes = await fetch("/api/seo-audit/razorpay/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: verifyPayload,
+              });
+            }
+
+            const rawText = await verifyRes.text();
+            let verifyJson: {
+              success?: boolean;
+              error?: string;
+              orderId?: string;
+              paymentId?: string;
+              amountDisplay?: string;
+            } = {};
+            try {
+              verifyJson = JSON.parse(rawText);
+            } catch {
               setError(
-                verifyJson.error ||
-                  "Payment was captured, but signature verification failed. Please contact hello@sharikrasool.com."
+                `Payment succeeded (ID: ${response.razorpay_payment_id}), but verification returned HTTP ${verifyRes.status}. Please contact hello@sharikrasool.com with this Payment ID.`
               );
               setLoading(false);
               return;
             }
 
-            setOrderId(verifyJson.orderId);
-            setPaymentId(verifyJson.paymentId);
-            setAmountDisplay(verifyJson.amountDisplay || "$15 USD");
+            if (!verifyRes.ok || !verifyJson.success) {
+              setError(
+                verifyJson.error ||
+                  `Payment was captured (ID: ${response.razorpay_payment_id}), but verification returned an error. Please contact hello@sharikrasool.com.`
+              );
+              setLoading(false);
+              return;
+            }
+
+            setOrderId(verifyJson.orderId || createJson.orderId);
+            setPaymentId(verifyJson.paymentId || response.razorpay_payment_id);
+            setAmountDisplay(verifyJson.amountDisplay || (currency === "INR" ? "₹1,299 INR" : "$15 USD"));
             setIsPaid(true);
             setSubmitted(true);
           } catch {
-            setError("Network error while verifying payment. Please contact hello@sharikrasool.com.");
+            setError(
+              `Payment succeeded (ID: ${response.razorpay_payment_id}), but a network error interrupted verification. Please contact hello@sharikrasool.com with your Payment ID.`
+            );
           } finally {
             setLoading(false);
           }
