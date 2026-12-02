@@ -6,21 +6,65 @@ import {
   Mail,
   User,
   ShieldCheck,
-  Send,
   Loader2,
   CheckCircle2,
   Sparkles,
   Lock,
   FileSpreadsheet,
-  FileText,
   Clock,
   ArrowRight,
-  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface Props {
   initialWebsite?: string;
+}
+
+interface RazorpaySuccessResponse {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayFailureResponse {
+  error?: {
+    description?: string;
+    reason?: string;
+  };
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: "payment.failed", handler: (response: RazorpayFailureResponse) => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true), { once: true });
+      existing.addEventListener("error", () => resolve(false), { once: true });
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
 }
 
 export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
@@ -33,8 +77,12 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
   const [honeypot, setHoneypot] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [statusLabel, setStatusLabel] = useState("Processing Your Order...");
   const [submitted, setSubmitted] = useState(false);
+  const [isPaid, setIsPaid] = useState(false);
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [paymentId, setPaymentId] = useState<string | null>(null);
+  const [amountDisplay, setAmountDisplay] = useState<string>("$15 USD");
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -45,10 +93,11 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
     }
 
     setLoading(true);
+    setStatusLabel("Initializing Secure Checkout...");
     setError(null);
 
     try {
-      const res = await fetch("/api/seo-audit/order", {
+      const createRes = await fetch("/api/seo-audit/razorpay/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -62,17 +111,121 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        setError(json.error || "Failed to submit your audit order. Please try again.");
+      const createJson = await createRes.json();
+
+      // Graceful fallback if Razorpay keys are not yet added to environment
+      if (createRes.status === 503 && createJson.notConfigured) {
+        const fallbackRes = await fetch("/api/seo-audit/order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            website,
+            name,
+            email,
+            competitors,
+            targetKeywords,
+            notes,
+            honeypot,
+          }),
+        });
+        const fallbackJson = await fallbackRes.json();
+        if (!fallbackRes.ok || !fallbackJson.success) {
+          setError(fallbackJson.error || "Failed to submit your audit order. Please try again.");
+          setLoading(false);
+          return;
+        }
+        setOrderId(fallbackJson.orderId);
+        setIsPaid(false);
+        setSubmitted(true);
+        setLoading(false);
         return;
       }
 
-      setOrderId(json.orderId);
-      setSubmitted(true);
+      if (!createRes.ok || !createJson.success) {
+        setError(createJson.error || "Failed to initialize Razorpay checkout. Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        setError("Could not load Razorpay Checkout. Please disable any script blockers and retry.");
+        setLoading(false);
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: createJson.keyId,
+        amount: createJson.amount,
+        currency: createJson.currency,
+        name: "Sharik Rasool",
+        description: `Custom SEO & Backlink Audit — ${website.trim()}`,
+        order_id: createJson.razorpayOrderId,
+        prefill: {
+          name: name.trim(),
+          email: email.trim(),
+        },
+        notes: {
+          auditOrderId: createJson.orderId,
+          website: website.trim(),
+        },
+        theme: {
+          color: "#22c55e",
+        },
+        modal: {
+          ondismiss: () => {
+            setLoading(false);
+            setError("Payment popup closed before completion. You can click the button to try again.");
+          },
+        },
+        handler: async (response: RazorpaySuccessResponse) => {
+          setStatusLabel("Verifying Payment...");
+          try {
+            const verifyRes = await fetch("/api/seo-audit/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                orderId: createJson.orderId,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+
+            const verifyJson = await verifyRes.json();
+            if (!verifyRes.ok || !verifyJson.success) {
+              setError(
+                verifyJson.error ||
+                  "Payment was captured, but signature verification failed. Please contact hello@sharikrasool.com."
+              );
+              setLoading(false);
+              return;
+            }
+
+            setOrderId(verifyJson.orderId);
+            setPaymentId(verifyJson.paymentId);
+            setAmountDisplay(verifyJson.amountDisplay || "$15 USD");
+            setIsPaid(true);
+            setSubmitted(true);
+          } catch {
+            setError("Network error while verifying payment. Please contact hello@sharikrasool.com.");
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+
+      rzp.on("payment.failed", (failure: RazorpayFailureResponse) => {
+        setLoading(false);
+        setError(
+          failure?.error?.description ||
+            "Payment failed or was declined. Please try another payment method."
+        );
+      });
+
+      rzp.open();
     } catch {
       setError("An unexpected network error occurred. Please try again.");
-    } finally {
       setLoading(false);
     }
   };
@@ -86,13 +239,16 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
 
         <div className="space-y-2 max-w-md mx-auto">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-bold uppercase tracking-wider">
-            Order Confirmed
+            {isPaid ? "Payment Confirmed" : "Order Queued"}
           </div>
           <h3 className="text-2xl sm:text-3xl font-black text-foreground">
-            Your $15 SEO Audit is Queued!
+            {isPaid ? "Your SEO Audit is Confirmed!" : "Your $15 SEO Audit is Queued!"}
           </h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Thank you, <strong className="text-foreground">{name}</strong>. I have received your audit request for{" "}
+            Thank you, <strong className="text-foreground">{name}</strong>.{" "}
+            {isPaid
+              ? "Your Razorpay payment is confirmed and your audit is now in progress for "
+              : "I have received your audit request for "}
             <strong className="text-primary">{website}</strong>.
           </p>
         </div>
@@ -101,6 +257,16 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
           <div className="flex justify-between text-muted-foreground">
             <span>Order Reference:</span>
             <strong className="text-foreground font-mono">{orderId}</strong>
+          </div>
+          {paymentId && (
+            <div className="flex justify-between text-muted-foreground">
+              <span>Razorpay Payment ID:</span>
+              <strong className="text-emerald-400 font-mono">{paymentId}</strong>
+            </div>
+          )}
+          <div className="flex justify-between text-muted-foreground">
+            <span>Amount:</span>
+            <span className="text-foreground font-semibold">{amountDisplay}</span>
           </div>
           <div className="flex justify-between text-muted-foreground">
             <span>Estimated Turnaround:</span>
@@ -121,7 +287,8 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
             1. I will begin pulling your historical Ahrefs backlink profile and competitor link gaps.
           </p>
           <p>
-            2. You will receive an email confirmation at <strong className="text-foreground">{email}</strong> with your $15 invoice link (Stripe / PayPal) and delivery tracking.
+            2. Your confirmation email has been sent to{" "}
+            <strong className="text-foreground">{email}</strong>, and your finished report will arrive within 24–48 business hours.
           </p>
         </div>
 
@@ -131,6 +298,8 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
             variant="outline"
             onClick={() => {
               setSubmitted(false);
+              setIsPaid(false);
+              setPaymentId(null);
               setWebsite("");
             }}
             className="rounded-xl text-xs font-semibold"
@@ -307,19 +476,19 @@ export function SeoAuditOrderForm({ initialWebsite = "" }: Props) {
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              Processing Your Order...
+              {statusLabel}
             </>
           ) : (
             <>
               <Lock className="w-4 h-4" />
-              Request $15 Audit Report
+              Pay $15 &amp; Order Audit
               <ArrowRight className="w-4 h-4" />
             </>
           )}
         </Button>
 
         <p className="text-[11px] text-center text-muted-foreground">
-          🔒 Zero spam guarantee. 100% of the $15 is credited toward your first monthly link building package.
+          🔒 Secured by Razorpay. 100% of the $15 is credited toward your first monthly link building package.
         </p>
       </form>
     </div>

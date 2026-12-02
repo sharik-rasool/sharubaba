@@ -8,6 +8,13 @@ export interface IAuditOrder extends Document {
   targetKeywords?: string;
   notes?: string;
   status: 'pending' | 'processing' | 'completed' | 'cancelled';
+  paymentProvider?: 'razorpay' | 'manual';
+  paymentStatus?: 'pending' | 'paid' | 'failed';
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
+  paidAmount?: number;
+  paidCurrency?: string;
   price: number;
   currency: string;
   ipAddress?: string;
@@ -24,6 +31,13 @@ const AuditOrderSchema = new Schema<IAuditOrder>(
     targetKeywords: { type: String, default: '', trim: true },
     notes: { type: String, default: '', trim: true },
     status: { type: String, enum: ['pending', 'processing', 'completed', 'cancelled'], default: 'pending' },
+    paymentProvider: { type: String, enum: ['razorpay', 'manual'], default: 'manual' },
+    paymentStatus: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
+    razorpayOrderId: { type: String, default: '', index: true },
+    razorpayPaymentId: { type: String, default: '' },
+    razorpaySignature: { type: String, default: '' },
+    paidAmount: { type: Number, default: 0 },
+    paidCurrency: { type: String, default: '' },
     price: { type: Number, default: 15 },
     currency: { type: String, default: 'USD' },
     ipAddress: { type: String, default: '' },
