@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sharus-web",
   "main": ".open-next/worker.js",
-  "compatibility_date": "2026-11-01",
+  "compatibility_date": "2026-12-02",
   "compatibility_flags": [
     "nodejs_compat",
     "global_fetch_strictly_public"
@@ -18,7 +18,14 @@
     }
   ],
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "logs": {
+      "enabled": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
   }
   // Optional: To enable dynamic ISR persistence on Free tier via Workers KV,
   // run `npx wrangler kv namespace create NEXT_INC_CACHE_KV`, paste the ID below,
